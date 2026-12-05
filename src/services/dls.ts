@@ -1035,6 +1035,12 @@ export const getDlsLoanHistory = (userKey: string, endDate?: string, startDate?:
   );
 };
 
+/** Sync all available history for one linked DLS account. */
+export const syncDlsLoanHistory = async (userKey: string) => {
+  const data = await request<DlsProxyData>(`/loanHistory?${new URLSearchParams({ user_key: userKey })}`);
+  await cacheLoanHistory(userKey, data);
+};
+
 export const executeDlsLoanReturn = (regNo: string, userKey: string) => {
   const query = new URLSearchParams({ reg_no: regNo, user_key: userKey });
   return request<DlsProxyData>(`/execution?${query}`).then(async (data) => {

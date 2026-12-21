@@ -901,14 +901,14 @@ Example response:
 | 항목 | 값 |
 |---|---|
 | 인증 | 불필요 |
-| query params | `keyword` 선택, `libraryNumber` 선택, `page` 기본 1, `size` 기본 20 최대 100 |
+| query params | `keyword` 선택, `libraryNumber` 선택, `page` 기본 1, `size` 기본 20 최대 100, `source` 선택 (`ORGANIC`/`POPULAR`/`RECOMMENDATION`, 기본 `ORGANIC`) |
 | request body | 없음 |
 
 Request headers:
 
 | key | value |
 |---|---|
-| 없음 | 없음 |
+| Authorization | Bearer <accessToken> (optional; required to record user behavior) |
 
 Status codes:
 
@@ -932,6 +932,7 @@ Example response:
   "errorCode": 0,
   "message": "도서 검색 성공",
   "data": {
+    "searchSessionId": "9c0d38d2-a8c0-4b7b-bd87-2d667f985bf2",
     "items": [
       {
         "bookId": 1001,
@@ -1124,6 +1125,7 @@ Example response:
 |---|---|
 | 인증 | 선택 |
 | path params | `bookId`: 양의 정수 |
+| query params | `searchSessionId` 선택, 검색 세션의 상세 조회로 연결 |
 | request body | 없음 |
 
 Request headers:
@@ -1187,7 +1189,7 @@ Example response:
 |---|---|
 | 인증 | 필요 |
 | path params | `bookId`: 양의 정수 |
-| request body | 없음 |
+| request body | 선택 JSON: `searchSessionId` 문자열, 관심 등록을 검색 세션과 연결 |
 
 Request headers:
 
@@ -2832,18 +2834,165 @@ Error cases:
 
 사용자 도서가 학교 metadata와 매칭되지 않으면 안내 메시지와 빈 `recommended_books` 배열을 반환한다. 기존 API는 변경하지 않는다.
 
-## Behavior-based book discovery
+## GET /recommend/user
 
-### GET /recommend/user
+최근 30일간 자발적 검색 이후 발생한 상세 조회와 관심 도서 등록을 기준으로 사용자의 상위 3개 도서 카테고리를 계산하고, 해당 카테고리의 도서를 추천한다. 상세 조회는 1점, 관심 도서 등록은 5점으로 계산한다. 같은 사용자의 같은 도서·행동은 10초 이내 중복 기록하지 않는다. 추천 도서는 카테고리 점수와 현재 관심 등록 수 순으로 정렬한다. 유효한 개인 행동 기록이 없으면 인기 검색어를 반환한다.
 
-Requires authentication. Returns the user's top three categories from organic-search behavior in the previous 30 days. A distinct view contributes 1 point and a successful favorite registration contributes 5 points. Candidate books come from those categories, ordered by the user's category score and then by current favorite count.
+| 항목 | 값 |
+|---|---|
+| 인증 | 필요 (`Authorization: Bearer <accessToken>`) |
+| query params | `top_k`: 1~20, 기본값 10 |
+| request body | 없음 |
 
-Optional query: `top_k` from 1 to 20 (default 10).
+Request headers:
 
-### GET /recommend/popular-keywords
+| key | value |
+|---|---|
+| Authorization | Bearer <accessToken> |
 
-Returns up to 20 organic search keywords from the previous 7 days that led to at least one detail view or successful favorite registration. Searches marked `source=POPULAR` or `source=RECOMMENDATION` are excluded. Results are grouped case-insensitively and count distinct users.
+Status codes:
 
-### Search and behavior attribution
+| code | message |
+|---:|---|
+| 200 | 개인화 도서 추천 조회 성공 |
+| 400 | `top_k` 값이 1~20 범위를 벗어남 |
+| 401 | 인증 필요 |
 
-`GET /books/search` accepts `source=ORGANIC|POPULAR|RECOMMENDATION` (default `ORGANIC`). Authenticated responses include `searchSessionId`; pass it as `searchSessionId` when opening `GET /books/:bookId`, or in the JSON body when calling `POST /books/:bookId/favorite`, to attribute the behavior to that search. Repeated same-keyword searches and same-user/same-book behaviors within 10 seconds are deduplicated. Behavior events and search sessions older than 7 days are removed at server startup and hourly; recommendation endpoints also clean them before querying.
+Example request:
+
+```http
+GET /recommend/user?top_k=10
+Authorization: Bearer <accessToken>
+```
+
+Example response (personalized):
+
+```json
+{
+  "errorCode": 0,
+  "message": "개인화 도서 추천 조회 성공",
+  "data": {
+    "strategy": "CATEGORY_BEHAVIOR_30_DAYS",
+    "categories": [
+      { "categoryId": 3, "categoryName": "소설", "score": 12 }
+    ],
+    "items": [
+      {
+        "bookId": 123,
+        "title": "도서 제목",
+        "author": "저자",
+        "publisher": "출판사",
+        "libraryNumber": "813.7",
+        "categoryId": 3,
+        "categoryName": "소설",
+        "favoriteCount": 8
+      }
+    ],
+    "popularKeywords": []
+  }
+}
+```
+
+개인화 기록이 없는 경우 `strategy`는 `POPULAR_KEYWORDS`이며 `categories`와 `items`는 빈 배열, `popularKeywords`에는 인기 검색어 목록이 반환된다.
+
+Error cases:
+
+| HTTP status | errorCode | condition | example |
+|---:|---:|---|---|
+| 400 | 4001 | `top_k`가 정수가 아니거나 1~20 범위 밖 | `/recommend/user?top_k=0` |
+| 401 | 4010 | access token 누락 또는 유효하지 않음 | `Authorization` 헤더 없음 |
+
+## GET /recommend/popular-keywords
+
+최근 7일간 자발적으로 검색한 키워드 중 상세 조회 또는 관심 도서 등록으로 이어진 검색어를 반환한다. `POPULAR`, `RECOMMENDATION` 경로의 검색은 집계에서 제외한다. 검색어는 대소문자를 구분하지 않고 묶으며 검색 사용자 수가 많은 순으로 정렬한다.
+
+| 항목 | 값 |
+|---|---|
+| 인증 | 불필요 |
+| query params | `limit`: 1~20, 기본값 10 |
+| request body | 없음 |
+
+Request headers:
+
+| key | value |
+|---|---|
+| 없음 | 없음 |
+
+Status codes:
+
+| code | message |
+|---:|---|
+| 200 | 인기 검색어 조회 성공 |
+| 400 | `limit` 값 오류 |
+
+Example request:
+
+```http
+GET /recommend/popular-keywords?limit=10
+```
+
+Example response:
+
+```json
+{
+  "errorCode": 0,
+  "message": "인기 검색어 조회 성공",
+  "data": {
+    "items": [
+      { "keyword": "typescript", "searchCount": 12 }
+    ],
+    "periodDays": 7
+  }
+}
+```
+
+Error cases:
+
+| HTTP status | errorCode | condition | example |
+|---:|---:|---|---|
+| 400 | 4001 | `limit`가 정수가 아니거나 1~20 범위 밖 | `/recommend/popular-keywords?limit=0` |
+
+## Behavior event attribution
+
+검색 결과에서 발생한 행동을 검색 경로와 연결하기 위한 명세다. 로그인 사용자의 검색 응답에는 `searchSessionId`가 포함된다. 이 값을 상세 조회 query 또는 관심 도서 등록 body에 전달해야 자발적 검색 이후의 행동으로 집계된다.
+
+| endpoint | 추가 항목 | 설명 |
+|---|---|---|
+| `GET /books/search` | query `source` | `ORGANIC`, `POPULAR`, `RECOMMENDATION`; 기본값 `ORGANIC` |
+| `GET /books/search` response | `data.searchSessionId` | 인증된 요청에만 포함 |
+| `GET /books/:bookId` | query `searchSessionId` | 해당 검색 세션의 상세 조회로 기록 |
+| `POST /books/:bookId/favorite` | optional body `searchSessionId` | 관심 등록 성공 시 해당 검색 세션에 연결 |
+
+Example search request and response fields:
+
+```http
+GET /books/search?keyword=typescript&source=ORGANIC
+Authorization: Bearer <accessToken>
+```
+
+```json
+{
+  "data": {
+    "searchSessionId": "9c0d38d2-a8c0-4b7b-bd87-2d667f985bf2",
+    "items": []
+  }
+}
+```
+
+Pass the session to the following request:
+
+```http
+GET /books/123?searchSessionId=9c0d38d2-a8c0-4b7b-bd87-2d667f985bf2
+```
+
+```json
+POST /books/123/favorite
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{
+  "searchSessionId": "9c0d38d2-a8c0-4b7b-bd87-2d667f985bf2"
+}
+```
+
+같은 사용자의 같은 검색어 재검색 및 같은 도서·행동은 10초 이내 한 번만 기록한다. 행동 이벤트와 검색 세션은 7일 보관하며 서버 시작 시와 매시간 정리한다. 추천·인기 검색어 조회 시에도 만료 데이터를 정리한다.

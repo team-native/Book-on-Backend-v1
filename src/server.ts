@@ -4,6 +4,7 @@ import { runMigrations } from "./db/migrate";
 import { startNotificationScheduler } from "./services/notification-scheduler";
 import { initializeBookRecommendationStore } from "./services/book-recommendation";
 import { startLoanHistoryScheduler } from "./services/loan-history-scheduler";
+import { startBookBehaviorCleanup } from "./services/book-behavior";
 
 runMigrations()
   .then(() => {
@@ -12,6 +13,7 @@ runMigrations()
       console.log(`Server is running on port ${env.port}`);
       startNotificationScheduler();
       startLoanHistoryScheduler();
+      startBookBehaviorCleanup();
     });
   })
   .catch((error) => {

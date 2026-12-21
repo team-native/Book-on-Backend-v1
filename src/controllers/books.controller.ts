@@ -4,6 +4,7 @@ import { pool } from "../db/pool";
 import { ResultSetHeader, RowDataPacket } from "../db/types";
 import { ApiError, parseId, pagination, parsePositiveInteger, sendSuccess } from "../lib/api";
 import { BookRow } from "../types/book.types";
+import { recordBookBehavior } from "../services/book-behavior";
 
 const serializeBook = (book: BookRow) => ({
   ...book,
@@ -33,6 +34,8 @@ export const addFavorite = async (req: Request, res: Response) => {
     }
     throw error;
   }
+  const searchSessionId = typeof req.body?.searchSessionId === "string" ? req.body.searchSessionId : undefined;
+  await recordBookBehavior(req.userId, bookId, "FAVORITE", searchSessionId);
   sendSuccess(res, 201, "관심 도서로 등록되었습니다.", { bookId, favorite: true });
 };
 

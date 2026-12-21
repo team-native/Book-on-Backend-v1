@@ -3,6 +3,7 @@ import { bookQueries } from "../db/queries";
 import { pool } from "../db/pool";
 import { RowDataPacket } from "../db/types";
 import { ApiError, parseId, pagination, parsePositiveInteger, sendSuccess } from "../lib/api";
+import { recordBookBehavior, recordBookSearch, SearchSource } from "../services/book-behavior";
 import {
   DlsBook,
   enrichDlsBooks,
@@ -124,6 +125,11 @@ export const searchSchoolBooks = async (req: Request, res: Response) => {
 
   const page = parsePositiveInteger(req.query.page, 1);
   const size = parsePositiveInteger(req.query.size, 20, 100);
+  const requestedSource = typeof req.query.source === "string" ? req.query.source.toUpperCase() : "ORGANIC";
+  if (!["ORGANIC", "POPULAR", "RECOMMENDATION"].includes(requestedSource)) {
+    throw new ApiError(400, 4001, "Invalid source value.");
+  }
+  const searchSessionId = await recordBookSearch(req.userId, keyword || libraryNumber, requestedSource as SearchSource);
   const result = await searchDlsBooks({
     keyword: keyword || libraryNumber,
     page,
@@ -139,6 +145,7 @@ export const searchSchoolBooks = async (req: Request, res: Response) => {
 
   sendSuccess(res, 200, "도서 검색 성공", {
     items,
+    ...(searchSessionId ? { searchSessionId } : {}),
     pagination: pagination(page, size, libraryNumber ? items.length : result.allTotalCount)
   });
 };
@@ -204,6 +211,8 @@ export const getSchoolBook = async (req: Request, res: Response) => {
   // Detail data is served from the crawler/DLS persistent cache. Do not call
   // DLS here: a dead Cloudflare tunnel must not turn a cached book into 5023.
   const book = await getCachedDlsBookDetail(speciesKey);
+  const searchSessionId = typeof req.query.searchSessionId === "string" ? req.query.searchSessionId : undefined;
+  if (req.userId) await recordBookBehavior(req.userId, bookId, "VIEW", searchSessionId);
 
   const q2 = bookQueries.findUserFavorite(req.userId!, bookId);
   const [favorites] = req.userId

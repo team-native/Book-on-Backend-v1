@@ -17,7 +17,7 @@ import { optionalAuth, requireAuth } from "../middleware/auth";
 export const booksRouter = Router();
 
 booksRouter.get("/", asyncHandler(listSchoolBooks));
-booksRouter.get("/search", asyncHandler(searchSchoolBooks));
+booksRouter.get("/search", optionalAuth, asyncHandler(searchSchoolBooks));
 booksRouter.get("/categories", asyncHandler(listSchoolCategories));
 booksRouter.get("/new", asyncHandler(listSchoolNewBooks));
 booksRouter.get("/recommendations/today", asyncHandler(getSchoolRecommendations));

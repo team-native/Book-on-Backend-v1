@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { ApiError, sendSuccess } from "../lib/api";
 import { recommendBooks, RecommendationBook } from "../services/book-recommendation";
+import { getPersonalizedBookRecommendations, getPopularSearchKeywords } from "../services/book-behavior";
 
 export const recommendForUser = async (req: Request, res: Response) => {
   const body = req.body ?? {};
@@ -13,4 +14,22 @@ export const recommendForUser = async (req: Request, res: Response) => {
   }
   const result = recommendBooks(body.books as RecommendationBook[], topK);
   sendSuccess(res, 200, "AI 도서 추천 조회 성공", { user_id: body.user_id ?? req.userId, ...result });
+};
+
+export const getUserBehaviorRecommendations = async (req: Request, res: Response) => {
+  const topK = req.query.top_k === undefined ? 10 : Number(req.query.top_k);
+  if (!Number.isInteger(topK) || topK < 1 || topK > 20) {
+    throw new ApiError(400, 4001, "top_k must be between 1 and 20.");
+  }
+  const result = await getPersonalizedBookRecommendations(req.userId!, topK);
+  sendSuccess(res, 200, "개인화 도서 추천 조회 성공", result);
+};
+
+export const getPopularKeywords = async (req: Request, res: Response) => {
+  const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
+    throw new ApiError(400, 4001, "limit must be between 1 and 20.");
+  }
+  const items = await getPopularSearchKeywords(limit);
+  sendSuccess(res, 200, "인기 검색어 조회 성공", { items, periodDays: 7 });
 };

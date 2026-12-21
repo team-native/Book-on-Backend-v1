@@ -2831,3 +2831,19 @@ Error cases:
 | 503 | 5031 | 추천 임베딩이 로드되지 않음 |
 
 사용자 도서가 학교 metadata와 매칭되지 않으면 안내 메시지와 빈 `recommended_books` 배열을 반환한다. 기존 API는 변경하지 않는다.
+
+## Behavior-based book discovery
+
+### GET /recommend/user
+
+Requires authentication. Returns the user's top three categories from organic-search behavior in the previous 30 days. A distinct view contributes 1 point and a successful favorite registration contributes 5 points. Candidate books come from those categories, ordered by the user's category score and then by current favorite count.
+
+Optional query: `top_k` from 1 to 20 (default 10).
+
+### GET /recommend/popular-keywords
+
+Returns up to 20 organic search keywords from the previous 7 days that led to at least one detail view or successful favorite registration. Searches marked `source=POPULAR` or `source=RECOMMENDATION` are excluded. Results are grouped case-insensitively and count distinct users.
+
+### Search and behavior attribution
+
+`GET /books/search` accepts `source=ORGANIC|POPULAR|RECOMMENDATION` (default `ORGANIC`). Authenticated responses include `searchSessionId`; pass it as `searchSessionId` when opening `GET /books/:bookId`, or in the JSON body when calling `POST /books/:bookId/favorite`, to attribute the behavior to that search. Repeated same-keyword searches and same-user/same-book behaviors within 10 seconds are deduplicated. Behavior events and search sessions older than 7 days are removed at server startup and hourly; recommendation endpoints also clean them before querying.

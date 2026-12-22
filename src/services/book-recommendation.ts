@@ -38,7 +38,7 @@ let store: Store | undefined;
 
 const text = (value: unknown) => value == null ? "" : String(value).trim();
 const normalizeText = (value: unknown) => text(value).toLocaleLowerCase().replace(/\s+/g, " ");
-const normalizeTitle = (value: unknown) => normalizeText(value).replace(/[\s\W_]+/gu, "");
+const normalizeTitle = (value: unknown) => normalizeText(value).replace(/[^\p{L}\p{N}]+/gu, "");
 const normalizeIsbn = (value: unknown) => text(value).replace(/[^0-9x]/gi, "").toLowerCase();
 const identity = (book: RecommendationBook | StoredBook) =>
   `${normalizeTitle(book.title)}|${normalizeText(book.author)}|${normalizeText(book.publisher)}`;
@@ -128,11 +128,17 @@ export const recommendBooks = (rawBooks: RecommendationBook[], topK: number) => 
   preferenceNorm = Math.sqrt(preferenceNorm);
   const readKeys = new Set(books.map((book) => identity(book)));
   const readIsbns = new Set(books.map((book) => normalizeIsbn(book.isbn)).filter(Boolean));
+  const readTitles = new Set(books.map((book) => normalizeTitle(book.title)).filter(Boolean));
   const recommendations: Array<Record<string, unknown>> = [];
+  const seenCandidates = new Set<string>();
   for (let row = 0; row < current.rows; row += 1) {
     const candidate = current.books[row].book;
     const isbn = normalizeIsbn(candidate.isbn);
-    if (matched.has(row) || (isbn && readIsbns.has(isbn)) || readKeys.has(identity(candidate))) continue;
+    const title = normalizeTitle(candidate.title);
+    if (matched.has(row) || (isbn && readIsbns.has(isbn)) || readKeys.has(identity(candidate)) || (title && readTitles.has(title))) continue;
+    const candidateKey = isbn ? `isbn:${isbn}` : `identity:${identity(candidate)}`;
+    if (seenCandidates.has(candidateKey)) continue;
+    seenCandidates.add(candidateKey);
     let dot = 0; let norm = 0;
     for (let col = 0; col < current.dimensions; col += 1) { const value = current.vectors[row * current.dimensions + col]; dot += value * preference[col]; norm += value * value; }
     const score = preferenceNorm && norm ? dot / (preferenceNorm * Math.sqrt(norm)) : 0;

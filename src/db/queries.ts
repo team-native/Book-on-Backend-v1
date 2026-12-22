@@ -385,6 +385,17 @@ export const loanQueries = {
     values: [userId],
   }),
 
+  listBooksForRecommendation: (userId: number): Q => ({
+    sql: `
+      SELECT DISTINCT b.title, b.author, b.publisher
+      FROM loans l
+      JOIN books b ON b.id = l.book_id
+      WHERE l.user_id = ?
+      ORDER BY b.title COLLATE NOCASE
+    `,
+    values: [userId],
+  }),
+
   countLoanHistory: (userId: number, status: string): Q =>
     status === "ALL"
       ? toQ(sb.select("COUNT(*) AS totalCount").from("loans l").where({ "l.user_id": userId }))
